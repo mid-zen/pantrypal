@@ -60,3 +60,19 @@ test("skips games that have already started", () => {
   });
   assert.equal(res.length, 0);
 });
+
+test("manual mode works for a promo app not in the feed (e.g. Caesars)", () => {
+  // Caesars isn't in EVENTS, but with manualBackOdds we still find hedges.
+  const res = findBestPromoBets(EVENTS, { type: "free_bet", freeBetAmount: 100, backOdds: 2, hedgeOdds: 2 }, {
+    promoBookKey: "",
+    manualBackOdds: 4.0, // you get +300 at Caesars on your pick
+    promoBookTitle: "Caesars",
+    topN: 10,
+  });
+  assert.ok(res.length > 0);
+  const best = res[0]!;
+  assert.equal(best.input.bookA, "Caesars"); // your (no-feed) promo app
+  assert.equal(best.input.backOdds, 4.0); // your entered odds, not a scanned price
+  assert.notEqual(best.input.bookB, "Caesars"); // hedge is a real feed book
+  assert.ok(best.guaranteedProfit > 0);
+});

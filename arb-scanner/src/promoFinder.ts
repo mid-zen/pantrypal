@@ -14,8 +14,17 @@ import type { GameEvent, MarketKey } from "./types.js";
 import { calcPromo, type PromoCalcInput, type PromoLeg } from "./promos.js";
 
 export interface FinderOptions {
-  /** Odds API key of the app the promo is at (the back leg must be here). */
+  /** Odds API key of the app the promo is at (the back leg must be here). Empty in manual mode. */
   promoBookKey: string;
+  /**
+   * Manual mode (for apps not in the odds feed, e.g. Caesars/bet365): the decimal
+   * odds YOU get at the promo app on your pick. When set, the promo book need not
+   * be in the feed — the back leg uses this price and the hedge is the best feed
+   * price on the opposite side.
+   */
+  manualBackOdds?: number;
+  /** Display name for the promo app in manual mode. */
+  promoBookTitle?: string;
   stakeIncrement?: number;
   topN?: number;
   includeLive?: boolean;
@@ -128,21 +137,30 @@ export function findBestPromoBets(
 ): FinderResult[] {
   const now = opts.now ?? Date.now();
   const inc = opts.stakeIncrement ?? 0.01;
+  const manual = opts.manualBackOdds !== undefined && opts.manualBackOdds > 1;
   const results: FinderResult[] = [];
 
   for (const event of events) {
     if (!opts.includeLive && Date.parse(event.commenceTime) <= now) continue;
-    // The promo book must actually be in this event.
-    const promoBook = event.books.find((b) => b.bookmakerKey === opts.promoBookKey);
-    if (!promoBook) continue;
-    const promoBookTitle = promoBook.bookmaker;
+
+    let promoBookTitle: string;
+    if (manual) {
+      // Promo app isn't in the feed — you supply its price; hedge against the feed.
+      promoBookTitle = opts.promoBookTitle || "your promo app";
+    } else {
+      const promoBook = event.books.find((b) => b.bookmakerKey === opts.promoBookKey);
+      if (!promoBook) continue;
+      promoBookTitle = promoBook.bookmaker;
+    }
 
     for (const inst of enumerateInstances(event, opts.promoBookKey)) {
       for (const [back, hedge] of [[inst.x, inst.y], [inst.y, inst.x]] as [Side, Side][]) {
-        if (back.promo === undefined || !hedge.best) continue; // need promo price + a hedge elsewhere
+        // Back-leg price: your entered odds in manual mode, else the promo book's feed price.
+        const backOdds = manual ? opts.manualBackOdds! : back.promo;
+        if (backOdds === undefined || !hedge.best) continue; // need a back price + a hedge elsewhere
         const input: PromoCalcInput = {
           ...promo,
-          backOdds: back.promo,
+          backOdds,
           hedgeOdds: hedge.best.decimal,
           stakeIncrement: inc,
           bookA: promoBookTitle,

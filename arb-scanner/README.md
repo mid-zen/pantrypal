@@ -259,9 +259,13 @@ typing. Odds are shown in **American** format; stakes are to the **nearest cent*
 The math is one hedge solver: `hedgeStake = (returnIfYourSideWins − refundValue) / hedgeOdds`,
 and the finder tries both sides of every 2-outcome market to pick the best.
 
-> Your promo app must be one the odds feed covers (FanDuel, DraftKings, BetMGM,
-> BetRivers, + UK/EU books). **bet365, Caesars, Bet99 & Sports Interaction aren't
-> carried**, so their promos can't be auto-scanned yet.
+> Apps with a live feed (FanDuel, DraftKings, BetMGM, BetRivers, + UK/EU books)
+> are scanned automatically. **bet365, Caesars, Bet99 & Sports Interaction** have
+> no live feed, so pick them in the Promo-app dropdown and type the odds you're
+> getting there — the finder still hedges against the feed and does the promo
+> math. (To *also* try one in the live scanner/arbs, set `EXTRA_SCANNABLE_BOOKS`
+> in `.env` to its Odds API key — Caesars is `williamhill_us` — and it shows if
+> the feed returns data for it.)
 
 **Tracker:** save any result, mark it *planned → placed → settled*,
 and see running totals (locked-in profit, planned profit, cash at risk). Saved

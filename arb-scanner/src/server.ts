@@ -16,7 +16,7 @@ import { loadEnv } from "./config.js";
 import { fetchOdds, quotaRemaining } from "./oddsApi.js";
 import { findArbitrage } from "./arbitrage.js";
 import { SAMPLE_EVENTS } from "./sampleData.js";
-import { ONTARIO_BOOKMAKERS, ONTARIO_BRAND_NAMES, filterEventsToBooks, resolveBooks } from "./bookmakers.js";
+import { ONTARIO_BOOKMAKERS, ONTARIO_BRAND_NAMES, ONTARIO_BRANDS_NO_FEED, filterEventsToBooks, resolveBooks } from "./bookmakers.js";
 import { calcPromo, type PromoCalcInput } from "./promos.js";
 import { findBestPromoBets } from "./promoFinder.js";
 import { americanToDecimal } from "./odds.js";
@@ -142,6 +142,20 @@ async function cachedFetchOdds(args: Parameters<typeof fetchOdds>[0]): Promise<{
   return { events, cached: false };
 }
 
+/**
+ * Merge EXTRA_SCANNABLE_BOOKS (comma-separated Odds API keys) into an Ontario
+ * selection, so you can opt a book into live scanning before it's a verified
+ * default — e.g. EXTRA_SCANNABLE_BOOKS=williamhill_us to try Caesars. It only
+ * shows if the feed actually returns data for that key.
+ */
+function applyExtraBooks(sel: ReturnType<typeof resolveBooks>): ReturnType<typeof resolveBooks> {
+  const extra = (process.env.EXTRA_SCANNABLE_BOOKS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!extra.length || sel.allowedKeys === null) return sel;
+  for (const k of extra) sel.allowedKeys.add(k);
+  sel.requestBooks = sel.requestBooks ? [sel.requestBooks, ...extra].join(",") : extra.join(",");
+  return sel;
+}
+
 async function handleScan(url: URL, res: http.ServerResponse): Promise<void> {
   const q = url.searchParams;
   const demo = q.get("demo") === "1" || q.get("demo") === "true";
@@ -160,7 +174,7 @@ async function handleScan(url: URL, res: http.ServerResponse): Promise<void> {
     return;
   }
 
-  const sel = resolveBooks(q.get("books") || "ontario");
+  const sel = applyExtraBooks(resolveBooks(q.get("books") || "ontario"));
   const scanOpts = {
     totalStake: stake,
     minMarginPct: minMargin,
@@ -382,7 +396,7 @@ async function handleArbFind(req: http.IncomingMessage, res: http.ServerResponse
     const b = (await readJsonBody(req)) as { yourOdds?: number; totalStake?: number; demo?: boolean; sport?: string; topN?: number };
     const yourOdds = americanToDecimal(Number(b.yourOdds));
     const sport = b.sport || "upcoming";
-    const sel = resolveBooks("ontario");
+    const sel = applyExtraBooks(resolveBooks("ontario"));
     let events: GameEvent[];
     if (b.demo) {
       events = SAMPLE_EVENTS;
@@ -408,18 +422,21 @@ async function handlePromoFind(req: http.IncomingMessage, res: http.ServerRespon
     const body = (await readJsonBody(req)) as {
       promo?: PromoCalcInput;
       promoBookKey?: string;
+      manualBackOdds?: number; // American; for promo apps not in the feed (Caesars, bet365, …)
+      promoBookTitle?: string;
       demo?: boolean;
       sport?: string;
       markets?: string;
       topN?: number;
     };
-    if (!body.promo || !body.promoBookKey) {
-      sendJson(res, 400, { ok: false, error: "Missing promo or promoBookKey." });
+    const manual = body.manualBackOdds !== undefined && body.manualBackOdds !== null;
+    if (!body.promo || (!body.promoBookKey && !manual)) {
+      sendJson(res, 400, { ok: false, error: "Missing promo or promo app." });
       return;
     }
     const sport = body.sport || "upcoming";
     const markets = body.markets || "h2h,totals,spreads";
-    const sel = resolveBooks("ontario");
+    const sel = applyExtraBooks(resolveBooks("ontario"));
 
     let events: GameEvent[];
     if (body.demo) {
@@ -434,7 +451,9 @@ async function handlePromoFind(req: http.IncomingMessage, res: http.ServerRespon
     }
     const filtered = filterEventsToBooks(events, sel.allowedKeys);
     const results = findBestPromoBets(filtered, body.promo, {
-      promoBookKey: body.promoBookKey,
+      promoBookKey: body.promoBookKey ?? "",
+      manualBackOdds: manual ? americanToDecimal(Number(body.manualBackOdds)) : undefined,
+      promoBookTitle: body.promoBookTitle,
       topN: body.topN ?? 20,
       stakeIncrement: 0.01,
     });
@@ -470,7 +489,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === "/api/meta") {
     const hasKey = Boolean(process.env.ODDS_API_KEY && process.env.ODDS_API_KEY !== "your-odds-api-key-here");
-    sendJson(res, 200, { hasKey, ontario: ONTARIO_BOOKMAKERS, brands: ONTARIO_BRAND_NAMES });
+    sendJson(res, 200, { hasKey, ontario: ONTARIO_BOOKMAKERS, brands: ONTARIO_BRAND_NAMES, noFeedBrands: ONTARIO_BRANDS_NO_FEED });
     return;
   }
   if (url.pathname === "/api/promo/calc") {

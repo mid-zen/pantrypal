@@ -57,20 +57,29 @@ async function runFinder() {
   const out = $p("pFindResults");
   $p("pCalc").disabled = true;
   out.replaceChildren(pEl("p", { class: "meta", text: "Searching for the best bet…" }));
+  const appVal = $p("pFindBook").value || "";
+  const manual = appVal.startsWith("manual:");
+  const body = {
+    promo: buildPromo(),
+    demo: findMode === "demo",
+    sport: $p("pFindSport").value,
+    topN: 15,
+  };
+  if (manual) {
+    body.promoBookTitle = appVal.slice("manual:".length);
+    body.manualBackOdds = Number($p("pManualOdds").value);
+  } else {
+    body.promoBookKey = appVal;
+  }
   try {
     const res = await fetch("/api/promo/find", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        promo: buildPromo(),
-        promoBookKey: $p("pFindBook").value,
-        demo: findMode === "demo",
-        sport: $p("pFindSport").value,
-        topN: 15,
-      }),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     if (!data.ok) { out.replaceChildren(pEl("div", { class: "co-bad", text: "✗ " + data.error })); return; }
-    renderFinder(data, $p("pFindBook").selectedOptions[0]?.textContent || $p("pFindBook").value);
+    const label = manual ? body.promoBookTitle : ($p("pFindBook").selectedOptions[0]?.textContent || appVal);
+    renderFinder(data, label);
   } catch (err) {
     out.replaceChildren(pEl("div", { class: "co-bad", text: "Could not reach the server. " + err.message }));
   } finally {
@@ -217,11 +226,31 @@ async function initPromos() {
     const meta = await (await fetch("/api/meta")).json();
     const names = meta.brands || (meta.ontario || []).map((b) => b.title);
     if (names.length) $p("obooks").replaceChildren(...names.map((n) => pEl("option", { attrs: { value: n } })));
-    // Promo-app dropdown = only books the live feed covers.
-    if (meta.ontario) $p("pFindBook").replaceChildren(...meta.ontario.map((b) => pEl("option", { text: b.title, attrs: { value: b.key } })));
+    // Promo-app dropdown: live-feed apps (scanned automatically) + no-feed apps
+    // (Caesars, bet365, …) where you type your odds.
+    const opts = [];
+    if (meta.ontario) {
+      const live = pEl("optgroup", { attrs: { label: "Live odds (auto-scanned)" } });
+      for (const b of meta.ontario) live.appendChild(pEl("option", { text: b.title, attrs: { value: b.key } }));
+      opts.push(live);
+    }
+    if (meta.noFeedBrands && meta.noFeedBrands.length) {
+      const man = pEl("optgroup", { attrs: { label: "Enter odds manually (no live feed)" } });
+      for (const t of meta.noFeedBrands) man.appendChild(pEl("option", { text: t, attrs: { value: "manual:" + t } }));
+      opts.push(man);
+    }
+    if (opts.length) $p("pFindBook").replaceChildren(...opts);
+    syncPromoApp();
   } catch { /* fine without suggestions */ }
   loadTracker();
 }
+
+// Show the "your odds" field only for no-feed apps.
+function syncPromoApp() {
+  const isManual = ($p("pFindBook").value || "").startsWith("manual:");
+  $p("pManualWrap").hidden = !isManual;
+}
+$p("pFindBook").addEventListener("change", syncPromoApp);
 initPromos();
 
 // --- settle → post to bankroll (editable confirmation) --------------------
