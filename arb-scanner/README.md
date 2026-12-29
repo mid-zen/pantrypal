@@ -131,6 +131,15 @@ the numbers match exactly.
    npm run scan -- --sport upcoming --stake 2000 --min-margin 1
    ```
 
+> **Credit cost / "out of credits":** The Odds API charges **markets × regions**
+> per request. The default Ontario set spans 4 regions (us/us2/uk/eu) × 3 markets
+> ≈ **12 credits per scan**, so the free 500/month is ~40 scans. If you hit "out
+> of credits", the key is fine — the monthly quota is just used up (it resets on
+> the 1st, or upgrade your plan). To use fewer credits, pick **Ontario — N.
+> American (cheaper)** in the Books dropdown (`--books ontario-na`, ~2 regions)
+> and/or fewer markets. The status line shows your remaining credits after each
+> live scan.
+
 ## Options
 
 | Flag | Default | Meaning |
@@ -138,7 +147,7 @@ the numbers match exactly.
 | `--sport <key>` | `upcoming` | Sport key, e.g. `basketball_nba`, `americanfootball_nfl`. `upcoming` = next games across sports |
 | `--regions <r>` | `us` | Comma list: `us,us2,uk,eu,au` |
 | `--markets <m>` | `h2h,spreads,totals` | Which markets to scan |
-| `--books <set>` | `ontario` | `ontario` = only Ontario-licensed books; `all` = every book in `--regions` (not filtered); or a custom comma list of Odds API keys |
+| `--books <set>` | `ontario` | `ontario` = all Ontario-licensed books; `ontario-na` = Ontario North-American books only (cheaper — fewer Odds API regions); `all` = every book in `--regions`; or a custom comma list of Odds API keys |
 | `--stake <amount>` | `1000` | Total stake split across the legs of each arb |
 | `--min-margin <pct>` | `0.5` | Minimum return % to report |
 | `--increment <amount>` | `1` | Round real stakes to this increment |

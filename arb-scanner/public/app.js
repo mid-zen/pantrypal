@@ -70,7 +70,7 @@ async function scan() {
     // Demo scans answer instantly and often with identical results; hold the
     // spinner briefly so the click visibly did something.
     await new Promise((r) => setTimeout(r, Math.max(0, 400 - (Date.now() - t0))));
-    if (!data.ok) { renderError(data.error); return; }
+    if (!data.ok) { renderError(data.error, data.quota); return; }
     render(data);
   } catch (err) {
     renderError("Could not reach the server. Is `npm run web` still running? (" + err.message + ")");
@@ -85,11 +85,20 @@ function setStatus(children, isError) {
   s.replaceChildren(...children);
 }
 
-function renderError(msg) {
+function renderError(msg, quota) {
   setStatus([el("span", { text: "⚠︎ " + msg })], true);
-  $("results").replaceChildren(
-    el("div", { class: "empty" }, [el("div", { class: "big", text: "Couldn’t scan" }), el("div", { text: msg })])
-  );
+  const title = quota ? "Out of monthly API credits" : "Couldn’t scan";
+  const kids = [el("div", { class: "big", text: title }), el("div", { text: msg })];
+  if (quota) {
+    const btn = el("button", { class: "co-prefill", text: "Switch to Demo mode", attrs: { type: "button" } });
+    btn.addEventListener("click", () => {
+      mode = "demo";
+      for (const b of $("modeToggle").children) b.classList.toggle("active", b.dataset.mode === "demo");
+      scan();
+    });
+    kids.push(el("div", { attrs: { style: "margin-top:10px" } }, [btn]));
+  }
+  $("results").replaceChildren(el("div", { class: "empty" }, kids));
 }
 
 // --- render --------------------------------------------------------------

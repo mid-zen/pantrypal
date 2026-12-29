@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, extname, normalize } from "node:path";
 import { loadEnv } from "./config.js";
-import { fetchOdds, quotaRemaining } from "./oddsApi.js";
+import { fetchOdds, quotaRemaining, OddsApiError } from "./oddsApi.js";
 import { findArbitrage } from "./arbitrage.js";
 import { SAMPLE_EVENTS } from "./sampleData.js";
 import { ONTARIO_BOOKMAKERS, ONTARIO_BRAND_NAMES, ONTARIO_BRANDS_NO_FEED, filterEventsToBooks, resolveBooks } from "./bookmakers.js";
@@ -231,7 +231,7 @@ async function handleScan(url: URL, res: http.ServerResponse): Promise<void> {
       generatedAt: new Date().toISOString(),
     });
   } catch (e) {
-    sendJson(res, 200, { ok: false, error: e instanceof Error ? e.message : String(e) });
+    sendJson(res, 200, { ok: false, error: e instanceof Error ? e.message : String(e), quota: e instanceof OddsApiError && e.quota });
   }
 }
 

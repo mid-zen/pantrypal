@@ -28,6 +28,8 @@ export interface Bookmaker {
   key: string;
   /** Display name. */
   title: string;
+  /** The Odds API region this key lives in. Cost = markets × distinct regions. */
+  region: "us" | "us2" | "uk" | "eu";
 }
 
 /**
@@ -38,21 +40,31 @@ export interface Bookmaker {
  */
 export const ONTARIO_BOOKMAKERS: Bookmaker[] = [
   // region: us
-  { key: "fanduel", title: "FanDuel" },
-  { key: "draftkings", title: "DraftKings" },
-  { key: "betmgm", title: "BetMGM" },
-  { key: "betrivers", title: "BetRivers" },
+  { key: "fanduel", title: "FanDuel", region: "us" },
+  { key: "draftkings", title: "DraftKings", region: "us" },
+  { key: "betmgm", title: "BetMGM", region: "us" },
+  { key: "betrivers", title: "BetRivers", region: "us" },
   // region: us2
-  { key: "ballybet", title: "Bally Bet" },
-  { key: "espnbet", title: "theScore Bet" }, // Penn's brand; The Odds API key kept its old espnbet name
+  { key: "ballybet", title: "Bally Bet", region: "us2" },
+  { key: "espnbet", title: "theScore Bet", region: "us2" }, // Penn's brand; The Odds API key kept its old espnbet name
   // region: uk
-  { key: "leovegas", title: "LeoVegas" },
-  { key: "betvictor", title: "BetVictor" },
-  { key: "sport888", title: "888sport" },
-  { key: "betway", title: "Betway" },
+  { key: "leovegas", title: "LeoVegas", region: "uk" },
+  { key: "betvictor", title: "BetVictor", region: "uk" },
+  { key: "sport888", title: "888sport", region: "uk" },
+  { key: "betway", title: "Betway", region: "uk" },
   // region: eu
-  { key: "pinnacle", title: "Pinnacle" }, // yes, Pinnacle is iGO-registered (pinnacle.ca) — not offshore for Ontario players
+  { key: "pinnacle", title: "Pinnacle", region: "eu" }, // yes, Pinnacle is iGO-registered (pinnacle.ca) — not offshore for Ontario players
 ];
+
+/**
+ * The North-American subset (us + us2 regions). Using only these books keeps the
+ * live-scan cost low: The Odds API charges markets × distinct-regions per request,
+ * so scanning all four regions (adding uk/eu) costs 2× these. This is the default
+ * live scope; the uk/eu books (Pinnacle, LeoVegas, …) are an opt-in "all regions".
+ */
+export const ONTARIO_NA_BOOKMAKERS: Bookmaker[] = ONTARIO_BOOKMAKERS.filter(
+  (b) => b.region === "us" || b.region === "us2",
+);
 
 /*
  * Ontario-licensed but NOT available on The Odds API (verified 2026-07-02):
@@ -135,7 +147,16 @@ export function resolveBooks(mode: string): BookSelection {
       allowedKeys: new Set(ONTARIO_BOOKMAKER_KEYS),
       requestBooks: ontarioBookmakersParam(),
       titles: ONTARIO_BOOKMAKERS.map((b) => b.title),
-      label: "Ontario-licensed books",
+      label: "Ontario-licensed books (all regions)",
+    };
+  }
+  if (m === "ontario-na" || m === "ontario_na") {
+    const na = ONTARIO_NA_BOOKMAKERS;
+    return {
+      allowedKeys: new Set(na.map((b) => b.key)),
+      requestBooks: na.map((b) => b.key).join(","),
+      titles: na.map((b) => b.title),
+      label: "Ontario books (North America — cheaper)",
     };
   }
   const keys = m.split(",").map((s) => s.trim()).filter(Boolean);
