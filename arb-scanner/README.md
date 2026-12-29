@@ -114,6 +114,12 @@ hosting on Fly.io/Render, or Docker on your own server.
 It calls the same engine as the CLI via a small JSON API (`GET /api/scan`), so
 the numbers match exactly.
 
+> The sport dropdowns are populated from the Odds API's **in-season sport list**
+> (a free call that doesn't cost credits), so they show what's actually available
+> right now — grouped by category. Without a key they show a built-in fallback
+> list (NFL, NCAAF, CFL, NBA, WNBA, NCAAB, MLB, NHL, several soccer leagues,
+> MMA/UFC, boxing, AFL, NRL, …).
+
 ## Live scanning
 
 1. Get a free API key (500 requests/month) at <https://the-odds-api.com>.

@@ -23,6 +23,41 @@ const Odds = {
 };
 window.Odds = Odds;
 
+// --- sports dropdowns (populated from the Odds API's in-season list) --------
+const SPORTS_FALLBACK = [
+  { key: "americanfootball_nfl", title: "NFL", group: "American Football" },
+  { key: "basketball_nba", title: "NBA", group: "Basketball" },
+  { key: "baseball_mlb", title: "MLB", group: "Baseball" },
+  { key: "icehockey_nhl", title: "NHL", group: "Ice Hockey" },
+  { key: "soccer_epl", title: "EPL", group: "Soccer" },
+  { key: "mma_mixed_martial_arts", title: "MMA / UFC", group: "Combat" },
+];
+
+/** Fill a <select> with "Upcoming (all)" + grouped sports, keeping its value. */
+function fillSports(sel, sports) {
+  if (!sel) return;
+  const prev = sel.value;
+  const groups = {};
+  for (const s of sports) (groups[s.group || "Other"] ||= []).push(s);
+  const nodes = [el("option", { text: "Upcoming (all)", attrs: { value: "upcoming" } })];
+  for (const [g, items] of Object.entries(groups)) {
+    const og = el("optgroup", { attrs: { label: g } });
+    for (const s of items) og.appendChild(el("option", { text: s.title, attrs: { value: s.key } }));
+    nodes.push(og);
+  }
+  sel.replaceChildren(...nodes);
+  if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+}
+
+async function loadSports() {
+  let sports = SPORTS_FALLBACK;
+  try {
+    const data = await (await fetch("/api/sports")).json();
+    if (data && Array.isArray(data.sports) && data.sports.length) sports = data.sports;
+  } catch { /* use fallback */ }
+  for (const id of ["sport", "cfSport", "pFindSport"]) fillSports($(id), sports);
+}
+
 // --- state ---------------------------------------------------------------
 let mode = "demo";
 let timer = null;
@@ -433,4 +468,5 @@ function renderFindResult(data, yourOddsStr) {
 }
 
 // --- go ------------------------------------------------------------------
+loadSports();
 scan();

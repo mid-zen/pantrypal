@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, extname, normalize } from "node:path";
 import { loadEnv } from "./config.js";
-import { fetchOdds, quotaRemaining, OddsApiError } from "./oddsApi.js";
+import { fetchOdds, listSports, quotaRemaining, OddsApiError } from "./oddsApi.js";
 import { findArbitrage } from "./arbitrage.js";
 import { SAMPLE_EVENTS } from "./sampleData.js";
 import { ONTARIO_BOOKMAKERS, ONTARIO_BRAND_NAMES, ONTARIO_BRANDS_NO_FEED, filterEventsToBooks, resolveBooks } from "./bookmakers.js";
@@ -154,6 +154,55 @@ function applyExtraBooks(sel: ReturnType<typeof resolveBooks>): ReturnType<typeo
   for (const k of extra) sel.allowedKeys.add(k);
   sel.requestBooks = sel.requestBooks ? [sel.requestBooks, ...extra].join(",") : extra.join(",");
   return sel;
+}
+
+/** Sports to offer when there's no key (or the live list can't be fetched). */
+const FALLBACK_SPORTS = [
+  { key: "americanfootball_nfl", title: "NFL", group: "American Football" },
+  { key: "americanfootball_ncaaf", title: "NCAAF", group: "American Football" },
+  { key: "americanfootball_cfl", title: "CFL", group: "American Football" },
+  { key: "basketball_nba", title: "NBA", group: "Basketball" },
+  { key: "basketball_wnba", title: "WNBA", group: "Basketball" },
+  { key: "basketball_ncaab", title: "NCAAB", group: "Basketball" },
+  { key: "baseball_mlb", title: "MLB", group: "Baseball" },
+  { key: "icehockey_nhl", title: "NHL", group: "Ice Hockey" },
+  { key: "soccer_epl", title: "EPL", group: "Soccer" },
+  { key: "soccer_uefa_champs_league", title: "UEFA Champions League", group: "Soccer" },
+  { key: "soccer_spain_la_liga", title: "La Liga", group: "Soccer" },
+  { key: "soccer_italy_serie_a", title: "Serie A", group: "Soccer" },
+  { key: "soccer_germany_bundesliga", title: "Bundesliga", group: "Soccer" },
+  { key: "soccer_usa_mls", title: "MLS", group: "Soccer" },
+  { key: "mma_mixed_martial_arts", title: "MMA / UFC", group: "Combat" },
+  { key: "boxing_boxing", title: "Boxing", group: "Combat" },
+  { key: "aussierules_afl", title: "AFL", group: "Other" },
+  { key: "rugbyleague_nrl", title: "NRL", group: "Other" },
+];
+
+let sportsCache: { expires: number; sports: { key: string; title: string; group: string }[] } | null = null;
+
+/** GET /api/sports — in-season sports from the Odds API (free call), else fallback. */
+async function handleSports(res: http.ServerResponse): Promise<void> {
+  const key = process.env.ODDS_API_KEY;
+  if (!key || key === "your-odds-api-key-here") {
+    sendJson(res, 200, { ok: true, live: false, sports: FALLBACK_SPORTS });
+    return;
+  }
+  const now = Date.now();
+  if (sportsCache && sportsCache.expires > now) {
+    sendJson(res, 200, { ok: true, live: true, sports: sportsCache.sports });
+    return;
+  }
+  try {
+    const list = await listSports(key);
+    const sports = list
+      .filter((s) => s.active)
+      .map((s) => ({ key: s.key, title: s.title, group: s.group }));
+    sportsCache = { expires: now + 10 * 60_000, sports };
+    sendJson(res, 200, { ok: true, live: true, sports });
+  } catch {
+    // Quota/network trouble shouldn't break the dropdowns — fall back.
+    sendJson(res, 200, { ok: true, live: false, sports: FALLBACK_SPORTS });
+  }
 }
 
 async function handleScan(url: URL, res: http.ServerResponse): Promise<void> {
@@ -485,6 +534,10 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname === "/api/scan") {
     void handleScan(url, res);
+    return;
+  }
+  if (url.pathname === "/api/sports") {
+    void handleSports(res);
     return;
   }
   if (url.pathname === "/api/meta") {
