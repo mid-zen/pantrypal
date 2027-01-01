@@ -44,9 +44,11 @@ export const ONTARIO_BOOKMAKERS: Bookmaker[] = [
   { key: "draftkings", title: "DraftKings", region: "us" },
   { key: "betmgm", title: "BetMGM", region: "us" },
   { key: "betrivers", title: "BetRivers", region: "us" },
+  { key: "williamhill_us", title: "Caesars", region: "us" }, // Caesars' real Odds API key; feed live again (verified 2027-01-01)
   // region: us2
   { key: "ballybet", title: "Bally Bet", region: "us2" },
   { key: "espnbet", title: "theScore Bet", region: "us2" }, // Penn's brand; The Odds API key kept its old espnbet name
+  { key: "hardrockbet", title: "Hard Rock Bet", region: "us2" }, // iGO-licensed; live (verified 2027-01-01)
   // region: uk
   { key: "leovegas", title: "LeoVegas", region: "uk" },
   { key: "betvictor", title: "BetVictor", region: "uk" },
@@ -67,18 +69,16 @@ export const ONTARIO_NA_BOOKMAKERS: Bookmaker[] = ONTARIO_BOOKMAKERS.filter(
 );
 
 /*
- * Ontario-licensed but NOT available on The Odds API (verified 2026-07-02):
- *   • bet365 — huge in Ontario, but The Odds API only carries bet365's
- *     Australian feed (key bet365_au), which is useless as an Ontario proxy.
- *   • Caesars — its key (williamhill_us, NOT "caesars") is still documented,
- *     but a live check on 2026-07-02 returned 0 markets across all upcoming
- *     games: the feed is dead. Re-test before re-adding.
- *   • Sports Interaction, Bet99 — Ontario-licensed, but no Odds API key exists.
+ * Ontario-licensed but NOT available on The Odds API (verified 2027-01-01 with a
+ * live key across us/us2/uk/eu/au regions):
+ *   • bet365 — not returned at all (even its old Australian feed is gone).
+ *   • Sports Interaction, Bet99, Betinia — Canadian books; no Odds API key.
  *   • PointsBet Canada — only the Australian feed (pointsbetau) exists.
  *   • NorthStar Bets, Proline+, Rivalry, … — no key.
- * Do NOT add keys like "bet365" or "caesars": they don't exist, the API
- * silently returns nothing for them, and the scanner loses that book without
- * any error. Re-verify keys at https://the-odds-api.com if you edit this list.
+ * Caesars used to be here (its feed was dead on 2026-07-02) but is LIVE again
+ * under key williamhill_us, so it moved up to ONTARIO_BOOKMAKERS.
+ * Do NOT invent keys like "bet365" or "caesars": if the key doesn't exist the API
+ * silently returns nothing. Re-check anytime with `npm run books`.
  *
  * These brands still matter for the PROMO CALCULATOR, where you enter odds by
  * hand and the book is only a label — so they live in ONTARIO_BRAND_NAMES below.
@@ -91,9 +91,9 @@ export const ONTARIO_NA_BOOKMAKERS: Bookmaker[] = ONTARIO_BOOKMAKERS.filter(
  */
 export const ONTARIO_BRANDS_NO_FEED: string[] = [
   "bet365",
-  "Caesars",
   "Sports Interaction",
   "Bet99",
+  "Betinia",
 ];
 
 /**

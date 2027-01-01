@@ -18,8 +18,9 @@ test("isOntarioBook recognizes licensed vs offshore books", () => {
   assert.ok(!isOntarioBook("bovada")); // offshore, not licensed in Ontario
   assert.ok(!isOntarioBook("mybookieag"));
   assert.ok(!isOntarioBook("bet365")); // licensed in Ontario, but not a real Odds API key
-  assert.ok(!isOntarioBook("caesars")); // not a real Odds API key
-  assert.ok(!isOntarioBook("williamhill_us")); // Caesars' real key, but its feed returned no data (2026-07-02)
+  assert.ok(!isOntarioBook("caesars")); // not a real Odds API key — Caesars' key is williamhill_us
+  assert.ok(isOntarioBook("williamhill_us")); // Caesars' real key; feed live again (2027-01-01)
+  assert.ok(isOntarioBook("hardrockbet")); // Hard Rock Bet — iGO-licensed, live
 });
 
 test("Ontario filter strips out non-licensed books (Bovada)", () => {

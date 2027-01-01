@@ -184,21 +184,20 @@ scan confirming the book actually returns odds**:
 The filter is applied twice for safety: the live request asks The Odds API for
 *only* these books, and the results are re-filtered locally before any math runs.
 
-> ⚠️ **bet365 and Caesars are missing on purpose.** bet365 is Ontario-licensed
-> and popular, but The Odds API only carries its *Australian* feed (`bet365_au`),
-> which is useless as an Ontario price proxy (same for PointsBet Canada).
-> Caesars' key (`williamhill_us`) is still documented but returned zero markets
-> in a live check — a dead feed. Arbs with a leg at those books are invisible
-> to this tool.
+> ⚠️ **bet365, Bet99, Sports Interaction & Betinia aren't in the feed.** A live
+> check (2027-01-01, `npm run books`) across all regions found no Odds API key
+> for them, so arbs with a leg at those books are invisible to the scanner — but
+> you can still use them in the **Promo calculator** by typing their odds.
+> **Caesars IS live** again (key `williamhill_us`) and is scanned normally.
 
 **Keeping the list correct:**
 
 - The authoritative list of who's licensed is iGaming Ontario's official
   registry: <https://igamingontario.ca/en/player/regulated-igaming-market>.
 - To add a book, confirm it's on that registry **and** confirm its *exact*
-  Odds API bookmaker key. A wrong key fails silently — the API just returns
-  nothing for it (e.g. Caesars' key is `williamhill_us`; a key named `caesars`
-  does not exist).
+  Odds API bookmaker key — run **`npm run books`** (lists every book your key
+  returns). A wrong key fails silently (e.g. Caesars' key is `williamhill_us`;
+  a key named `caesars` does not exist).
 
 > ⚠️ **Price caveat:** The Odds API has no dedicated Ontario region. For these
 > brands it serves their **US/UK/EU** price feed. The brand is Ontario-licensed,
@@ -274,13 +273,11 @@ typing. Odds are shown in **American** format; stakes are to the **nearest cent*
 The math is one hedge solver: `hedgeStake = (returnIfYourSideWins − refundValue) / hedgeOdds`,
 and the finder tries both sides of every 2-outcome market to pick the best.
 
-> Apps with a live feed (FanDuel, DraftKings, BetMGM, BetRivers, + UK/EU books)
-> are scanned automatically. **bet365, Caesars, Bet99 & Sports Interaction** have
-> no live feed, so pick them in the Promo-app dropdown and type the odds you're
-> getting there — the finder still hedges against the feed and does the promo
-> math. (To *also* try one in the live scanner/arbs, set `EXTRA_SCANNABLE_BOOKS`
-> in `.env` to its Odds API key — Caesars is `williamhill_us` — and it shows if
-> the feed returns data for it.)
+> Apps with a live feed (FanDuel, DraftKings, BetMGM, BetRivers, Caesars, Hard
+> Rock Bet, + UK/EU books) are scanned automatically. **bet365, Bet99, Sports
+> Interaction & Betinia** have no live feed, so pick them in the Promo-app
+> dropdown and type the odds you're getting there — the finder still hedges
+> against the feed and does the promo math.
 
 **Tracker:** save any result, mark it *planned → placed → settled*,
 and see running totals (locked-in profit, planned profit, cash at risk). Saved
