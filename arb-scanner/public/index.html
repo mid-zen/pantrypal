@@ -236,7 +236,11 @@
           </div>
           <div class="field" id="pManualWrap" hidden>
             <label for="pManualOdds">Your odds at that app</label>
-            <input id="pManualOdds" type="number" step="1" value="150" title="American odds you get on your pick at this app (it has no live feed)" />
+            <input id="pManualOdds" type="number" step="1" value="150" placeholder="+150 / -120" title="American odds you get on your pick at this app (it has no live feed)" />
+          </div>
+          <div class="field" id="pManualHedgeWrap" hidden>
+            <label for="pManualHedge">Hedge odds (optional)</label>
+            <input id="pManualHedge" type="number" step="1" placeholder="+150 / -120" title="American odds on the OTHER side at the app you'll hedge with. Fill this for one exact answer; leave blank to scan for the best hedge." />
           </div>
           <div class="field">
             <label for="pFindSport">Sport</label>

@@ -55,10 +55,17 @@ function buildPromo() {
 // --- calculate = find the best bets ---------------------------------------
 async function runFinder() {
   const out = $p("pFindResults");
-  $p("pCalc").disabled = true;
-  out.replaceChildren(pEl("p", { class: "meta", text: "Searching for the best bet…" }));
   const appVal = $p("pFindBook").value || "";
   const manual = appVal.startsWith("manual:");
+  const appTitle = manual ? appVal.slice("manual:".length) : ($p("pFindBook").selectedOptions[0]?.textContent || appVal);
+
+  // No-feed app WITH a hedge price entered → one exact answer (no scan).
+  if (manual && String($p("pManualHedge").value).trim() !== "") {
+    return runManualCalc(appTitle);
+  }
+
+  $p("pCalc").disabled = true;
+  out.replaceChildren(pEl("p", { class: "meta", text: "Searching for the best bet…" }));
   const body = {
     promo: buildPromo(),
     demo: findMode === "demo",
@@ -66,7 +73,7 @@ async function runFinder() {
     topN: 15,
   };
   if (manual) {
-    body.promoBookTitle = appVal.slice("manual:".length);
+    body.promoBookTitle = appTitle;
     body.manualBackOdds = Number($p("pManualOdds").value);
   } else {
     body.promoBookKey = appVal;
@@ -78,8 +85,7 @@ async function runFinder() {
     });
     const data = await res.json();
     if (!data.ok) { out.replaceChildren(pEl("div", { class: "co-bad", text: "✗ " + data.error })); return; }
-    const label = manual ? body.promoBookTitle : ($p("pFindBook").selectedOptions[0]?.textContent || appVal);
-    renderFinder(data, label);
+    renderFinder(data, appTitle, manual);
   } catch (err) {
     out.replaceChildren(pEl("div", { class: "co-bad", text: "Could not reach the server. " + err.message }));
   } finally {
@@ -87,7 +93,80 @@ async function runFinder() {
   }
 }
 
-function renderFinder(data, bookTitle) {
+/** One exact promo result from two odds you typed in (your app + your hedge app). */
+async function runManualCalc(appTitle) {
+  const out = $p("pFindResults");
+  $p("pCalc").disabled = true;
+  out.replaceChildren(pEl("p", { class: "meta", text: "Calculating…" }));
+  const backA = Number($p("pManualOdds").value);
+  const hedgeA = Number($p("pManualHedge").value);
+  const input = {
+    ...buildPromo(),
+    backOdds: window.Odds.fromAmerican(backA),
+    hedgeOdds: window.Odds.fromAmerican(hedgeA),
+    bookA: appTitle,
+    bookB: "your hedge app",
+    outcomeX: "your pick",
+    outcomeY: "the other side",
+  };
+  try {
+    const res = await fetch("/api/promo/calc", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input }),
+    });
+    const data = await res.json();
+    if (!data.ok) { out.replaceChildren(pEl("div", { class: "co-bad", text: "✗ " + data.error })); return; }
+    renderManualResult(data.result, input, appTitle);
+  } catch (err) {
+    out.replaceChildren(pEl("div", { class: "co-bad", text: "Could not reach the server. " + err.message }));
+  } finally {
+    $p("pCalc").disabled = false;
+  }
+}
+
+function renderManualResult(r, input, appTitle) {
+  const back = r.legs[0], hedge = r.legs[1];
+  const pos = r.guaranteedProfit >= -0.005;
+  const badge = pEl("div", { class: "edge" }, [
+    pEl("div", { class: "pct", text: pMoneyShort(r.guaranteedProfit) }),
+    pEl("div", { class: "lbl", text: pos ? "locked profit" : "locked loss" }),
+  ]);
+  const head = pEl("div", { class: "card-head" }, [
+    pEl("div", {}, [pEl("p", { class: "matchup", text: `Your ${appTitle} promo` }),
+      pEl("p", { class: "meta", text: r.conversionPct != null ? `${r.conversionPct.toFixed(1)}% of the free bet kept` : "manual calculation" })]),
+    badge,
+  ]);
+  const row = (stake, side, tag, book, odds) => pEl("tr", {}, [
+    pEl("td", { class: "stake", text: pMoney(stake) }),
+    pEl("td", {}, tag ? [document.createTextNode(side + " "), pEl("span", { class: "tag-mini", text: tag })] : [document.createTextNode(side)]),
+    pEl("td", { class: "book", text: book }),
+    pEl("td", { class: "odds", text: amFmt(odds) }),
+  ]);
+  const table = pEl("table", { class: "bets" }, [
+    pEl("thead", {}, [pEl("tr", {}, [pEl("th", { text: "Wager" }), pEl("th", { text: "On" }), pEl("th", { text: "At app" }), pEl("th", { text: "Odds" })])]),
+    pEl("tbody", {}, [
+      row(back.stake, back.side, back.kind === "free-bet" ? "FREE BET" : "cash", back.book, back.odds),
+      row(hedge.stake, hedge.side, null, hedge.book, hedge.odds),
+    ]),
+  ]);
+  const verb = back.kind === "free-bet" ? `Put your ${pMoney(back.stake)} free bet on` : `Bet ${pMoney(back.stake)} on`;
+  const plain = pEl("p", { class: "plain" }, [
+    pEl("strong", { text: `${verb} your pick at ${appTitle} (${amFmt(back.odds)}), ` }),
+    document.createTextNode("then wager "),
+    pEl("strong", { text: `${pMoney(hedge.stake)} on the other side (${amFmt(hedge.odds)})` }),
+    document.createTextNode(pos ? `. You keep ${pMoney(r.guaranteedProfit)} either way.` : `. This locks a ${pMoney(-r.guaranteedProfit)} loss either way.`),
+  ]);
+  const warns = (r.warnings || []).map((w) => pEl("p", { class: "warn", text: "⚠ " + w }));
+  const save = pEl("button", { class: "co-prefill", text: "Save to tracker", attrs: { type: "button" } });
+  save.addEventListener("click", async () => {
+    await fetch("/api/promos", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input, note: `${appTitle} promo (manual)` }) });
+    save.textContent = "Saved ✓"; save.disabled = true;
+    loadTracker();
+  });
+  $p("pFindResults").replaceChildren(pEl("div", { class: "card promo-card" }, [head, table, plain, ...warns, pEl("div", { class: "finder-actions" }, [save])]));
+}
+
+function renderFinder(data, bookTitle, manual) {
   const out = $p("pFindResults");
   if (!data.count) {
     out.replaceChildren(pEl("div", { class: "empty" }, [
@@ -96,7 +175,10 @@ function renderFinder(data, bookTitle) {
     ]));
     return;
   }
-  const header = pEl("p", { class: "meta", text: `Best plays for your promo at ${bookTitle} (${data.mode} odds), most profit first:` });
+  const headText = manual
+    ? `Each row below assumes you bet that side at ${bookTitle} for your entered odds, then shows the best hedge. Pick the row for the game + side you're actually betting. (Tip: fill in "Hedge odds" above to get one exact answer instead.)`
+    : `Best plays for your promo at ${bookTitle} (${data.mode} odds), most profit first:`;
+  const header = pEl("p", { class: "meta", text: headText });
   out.replaceChildren(header, ...data.results.map((r, i) => finderCard(r, i)));
 }
 
@@ -245,10 +327,11 @@ async function initPromos() {
   loadTracker();
 }
 
-// Show the "your odds" field only for no-feed apps.
+// Show the manual odds fields only for no-feed apps.
 function syncPromoApp() {
   const isManual = ($p("pFindBook").value || "").startsWith("manual:");
   $p("pManualWrap").hidden = !isManual;
+  $p("pManualHedgeWrap").hidden = !isManual;
 }
 $p("pFindBook").addEventListener("change", syncPromoApp);
 initPromos();
