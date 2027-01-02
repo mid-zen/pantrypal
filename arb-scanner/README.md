@@ -275,9 +275,11 @@ and the finder tries both sides of every 2-outcome market to pick the best.
 
 > Apps with a live feed (FanDuel, DraftKings, BetMGM, BetRivers, Caesars, Hard
 > Rock Bet, + UK/EU books) are scanned automatically. **bet365, Bet99, Sports
-> Interaction & Betinia** have no live feed, so pick them in the Promo-app
-> dropdown and type the odds you're getting there — the finder still hedges
-> against the feed and does the promo math.
+> Interaction & Betinia** have no live feed — pick one and just hit Calculate:
+> the app **estimates** the best plays using the market's price as a stand-in and
+> shows a profit **range** (your real result depends on that app's actual odds).
+> Know the exact odds? Type them into "Your odds" (and optionally "Hedge odds")
+> for a precise, single answer.
 
 **Tracker:** save any result, mark it *planned → placed → settled*,
 and see running totals (locked-in profit, planned profit, cash at risk). Saved

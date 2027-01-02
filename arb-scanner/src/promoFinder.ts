@@ -25,6 +25,12 @@ export interface FinderOptions {
   manualBackOdds?: number;
   /** Display name for the promo app in manual mode. */
   promoBookTitle?: string;
+  /**
+   * Estimate mode (no-feed app, no odds entered): stand in the market's prices
+   * for the promo app's back odds, so it can suggest plays without you picking a
+   * bet. Results carry a profit range reflecting the spread of market prices.
+   */
+  estimate?: boolean;
   stakeIncrement?: number;
   topN?: number;
   includeLive?: boolean;
@@ -44,6 +50,12 @@ export interface FinderResult {
   summary: string;
   /** The concrete promo input used — lets the UI prefill the calculator / save it. */
   input: PromoCalcInput;
+  /** True when the back odds were estimated from the market (no-feed app). */
+  estimated?: boolean;
+  /** [low, high] American-equivalent decimal back odds the estimate spanned. */
+  backOddsRange?: [number, number];
+  /** [low, high] guaranteed profit across that odds range. */
+  profitRange?: [number, number];
 }
 
 interface Side {
@@ -53,6 +65,8 @@ interface Side {
   promo?: number;
   /** Best price on this side among OTHER books, with the book's title. */
   best?: { decimal: number; book: string };
+  /** Every non-promo-book price seen on this side (for market estimates). */
+  prices: number[];
 }
 
 const MARKET_LABELS: Record<MarketKey, string> = {
@@ -69,15 +83,16 @@ function priceForSide(
   point: number | undefined,
   promoBookKey: string,
 ): Side {
-  const side: Side = { name, point };
+  const side: Side = { name, point, prices: [] };
   for (const b of event.books) {
     if (b.marketKey !== marketKey) continue;
     for (const o of b.outcomes) {
       if (o.name !== name || o.point !== point) continue;
       if (b.bookmakerKey === promoBookKey) {
         if (side.promo === undefined || o.price > side.promo) side.promo = o.price;
-      } else if (!side.best || o.price > side.best.decimal) {
-        side.best = { decimal: o.price, book: b.bookmaker };
+      } else {
+        side.prices.push(o.price);
+        if (!side.best || o.price > side.best.decimal) side.best = { decimal: o.price, book: b.bookmaker };
       }
     }
   }
@@ -138,14 +153,16 @@ export function findBestPromoBets(
   const now = opts.now ?? Date.now();
   const inc = opts.stakeIncrement ?? 0.01;
   const manual = opts.manualBackOdds !== undefined && opts.manualBackOdds > 1;
+  const estimate = !!opts.estimate && !manual;
   const results: FinderResult[] = [];
 
   for (const event of events) {
     if (!opts.includeLive && Date.parse(event.commenceTime) <= now) continue;
 
     let promoBookTitle: string;
-    if (manual) {
-      // Promo app isn't in the feed — you supply its price; hedge against the feed.
+    if (manual || estimate) {
+      // Promo app isn't in the feed — you supply its price (manual), or we stand
+      // in the market's price as an estimate; either way hedge against the feed.
       promoBookTitle = opts.promoBookTitle || "your promo app";
     } else {
       const promoBook = event.books.find((b) => b.bookmakerKey === opts.promoBookKey);
@@ -155,9 +172,22 @@ export function findBestPromoBets(
 
     for (const inst of enumerateInstances(event, opts.promoBookKey)) {
       for (const [back, hedge] of [[inst.x, inst.y], [inst.y, inst.x]] as [Side, Side][]) {
-        // Back-leg price: your entered odds in manual mode, else the promo book's feed price.
-        const backOdds = manual ? opts.manualBackOdds! : back.promo;
-        if (backOdds === undefined || !hedge.best) continue; // need a back price + a hedge elsewhere
+        if (!hedge.best) continue; // need a real book to hedge at
+        // Back-leg price: market-estimated (estimate), your entered odds (manual),
+        // or the promo book's own feed price.
+        let backOdds: number | undefined;
+        let range: [number, number] | undefined;
+        if (estimate) {
+          if (!back.prices.length) continue;
+          const min = Math.min(...back.prices);
+          const max = Math.max(...back.prices);
+          backOdds = back.prices.reduce((a, b) => a + b, 0) / back.prices.length; // market average
+          range = [min, max];
+        } else {
+          backOdds = manual ? opts.manualBackOdds! : back.promo;
+        }
+        if (backOdds === undefined) continue;
+
         const input: PromoCalcInput = {
           ...promo,
           backOdds,
@@ -174,7 +204,7 @@ export function findBestPromoBets(
         } catch {
           continue; // invalid combo (e.g. odds ≤ 1)
         }
-        results.push({
+        const result: FinderResult = {
           eventId: event.id,
           sportTitle: event.sportTitle,
           matchup: `${event.awayTeam} @ ${event.homeTeam}`,
@@ -186,11 +216,27 @@ export function findBestPromoBets(
           legs: r.legs,
           summary: r.summary,
           input,
-        });
+        };
+        if (estimate && range) {
+          result.estimated = true;
+          result.backOddsRange = range;
+          const lo = safeProfit({ ...input, backOdds: range[0] });
+          const hi = safeProfit({ ...input, backOdds: range[1] });
+          result.profitRange = [Math.min(lo, hi), Math.max(lo, hi)];
+        }
+        results.push(result);
       }
     }
   }
 
   results.sort((a, b) => b.guaranteedProfit - a.guaranteedProfit);
   return results.slice(0, opts.topN ?? 20);
+}
+
+function safeProfit(input: PromoCalcInput): number {
+  try {
+    return calcPromo(input).guaranteedProfit;
+  } catch {
+    return 0;
+  }
 }

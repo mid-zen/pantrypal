@@ -58,14 +58,16 @@ async function runFinder() {
   const appVal = $p("pFindBook").value || "";
   const manual = appVal.startsWith("manual:");
   const appTitle = manual ? appVal.slice("manual:".length) : ($p("pFindBook").selectedOptions[0]?.textContent || appVal);
+  const yourOddsRaw = manual ? String($p("pManualOdds").value).trim() : "";
+  const hedgeRaw = manual ? String($p("pManualHedge").value).trim() : "";
 
-  // No-feed app WITH a hedge price entered → one exact answer (no scan).
-  if (manual && String($p("pManualHedge").value).trim() !== "") {
+  // No-feed app with BOTH odds typed → one exact answer (no scan).
+  if (manual && yourOddsRaw !== "" && hedgeRaw !== "") {
     return runManualCalc(appTitle);
   }
 
   $p("pCalc").disabled = true;
-  out.replaceChildren(pEl("p", { class: "meta", text: "Searching for the best bet…" }));
+  out.replaceChildren(pEl("p", { class: "meta", text: "Finding the best plays…" }));
   const body = {
     promo: buildPromo(),
     demo: findMode === "demo",
@@ -74,7 +76,8 @@ async function runFinder() {
   };
   if (manual) {
     body.promoBookTitle = appTitle;
-    body.manualBackOdds = Number($p("pManualOdds").value);
+    // Your odds given → use them; blank → estimate from the market.
+    if (yourOddsRaw !== "") body.manualBackOdds = Number(yourOddsRaw);
   } else {
     body.promoBookKey = appVal;
   }
@@ -85,7 +88,7 @@ async function runFinder() {
     });
     const data = await res.json();
     if (!data.ok) { out.replaceChildren(pEl("div", { class: "co-bad", text: "✗ " + data.error })); return; }
-    renderFinder(data, appTitle, manual);
+    renderFinder(data, appTitle, manual && yourOddsRaw !== "");
   } catch (err) {
     out.replaceChildren(pEl("div", { class: "co-bad", text: "Could not reach the server. " + err.message }));
   } finally {
@@ -166,27 +169,33 @@ function renderManualResult(r, input, appTitle) {
   $p("pFindResults").replaceChildren(pEl("div", { class: "card promo-card" }, [head, table, plain, ...warns, pEl("div", { class: "finder-actions" }, [save])]));
 }
 
-function renderFinder(data, bookTitle, manual) {
+function renderFinder(data, bookTitle, manualEntered) {
   const out = $p("pFindResults");
   if (!data.count) {
     out.replaceChildren(pEl("div", { class: "empty" }, [
       pEl("div", { class: "big", text: "No plays found" }),
-      pEl("div", { text: `No ${data.mode} games have ${bookTitle} priced against another Ontario book right now. Try another sport or Live mode.` }),
+      pEl("div", { text: `No ${data.mode} games to hedge against right now. Try another sport or Live mode.` }),
     ]));
     return;
   }
-  const headText = manual
-    ? `Each row below assumes you bet that side at ${bookTitle} for your entered odds, then shows the best hedge. Pick the row for the game + side you're actually betting. (Tip: fill in "Hedge odds" above to get one exact answer instead.)`
-    : `Best plays for your promo at ${bookTitle} (${data.mode} odds), most profit first:`;
+  let headText;
+  if (data.estimated) {
+    headText = `Estimated plays for ${bookTitle} (no live feed). These stand in the market's price for your pick, so each shows a profit RANGE — your real result depends on ${bookTitle}'s actual odds. Check them in the app before betting.`;
+  } else if (manualEntered) {
+    headText = `Each row assumes you bet that side at ${bookTitle} for your entered odds, then shows the best hedge. Pick the row for the game + side you're actually betting.`;
+  } else {
+    headText = `Best plays for your promo at ${bookTitle} (${data.mode} odds), most profit first:`;
+  }
   const header = pEl("p", { class: "meta", text: headText });
   out.replaceChildren(header, ...data.results.map((r, i) => finderCard(r, i)));
 }
 
 function finderCard(r, i) {
   const back = r.legs[0], hedge = r.legs[1];
+  const est = r.estimated && r.profitRange;
   const badge = pEl("div", { class: "edge" }, [
-    pEl("div", { class: "pct", text: pMoneyShort(r.guaranteedProfit) }),
-    pEl("div", { class: "lbl", text: "locked profit" }),
+    pEl("div", { class: "pct", text: est ? "~" + pMoneyShort(r.guaranteedProfit) : pMoneyShort(r.guaranteedProfit) }),
+    pEl("div", { class: "lbl", text: est ? "est. profit" : "locked profit" }),
   ]);
   const title = pEl("p", { class: "matchup" }, [
     document.createTextNode(`${r.sportTitle}: ${r.matchup}`),
@@ -197,27 +206,30 @@ function finderCard(r, i) {
     badge,
   ]);
 
-  const row = (stake, side, tag, book, odds) =>
+  const row = (stake, side, tag, book, odds, approx) =>
     pEl("tr", {}, [
       pEl("td", { class: "stake", text: pMoney(stake) }),
       pEl("td", {}, tag ? [document.createTextNode(side + " "), pEl("span", { class: "tag-mini", text: tag })] : [document.createTextNode(side)]),
       pEl("td", { class: "book", text: book }),
-      pEl("td", { class: "odds", text: amFmt(odds) }),
+      pEl("td", { class: "odds", text: (approx ? "~" : "") + amFmt(odds) }),
     ]);
   const table = pEl("table", { class: "bets" }, [
     pEl("thead", {}, [pEl("tr", {}, [pEl("th", { text: "Wager" }), pEl("th", { text: "On" }), pEl("th", { text: "At app" }), pEl("th", { text: "Odds" })])]),
     pEl("tbody", {}, [
-      row(back.stake, back.side, back.kind === "free-bet" ? "FREE BET" : "cash", back.book, back.odds),
-      row(hedge.stake, hedge.side, null, hedge.book, hedge.odds),
+      row(back.stake, back.side, back.kind === "free-bet" ? "FREE BET" : "cash", back.book, back.odds, est),
+      row(hedge.stake, hedge.side, null, hedge.book, hedge.odds, false),
     ]),
   ]);
 
   const verb = back.kind === "free-bet" ? `Put your ${pMoney(back.stake)} free bet on` : `Bet ${pMoney(back.stake)} on`;
+  const tail = est
+    ? `. Profit likely ${pMoney(r.profitRange[0])}–${pMoney(r.profitRange[1])} depending on ${back.book}'s real price (est. ${amFmt(back.odds)}, market ${amFmt(r.backOddsRange[0])} to ${amFmt(r.backOddsRange[1])}).`
+    : `. You keep about ${pMoney(r.guaranteedProfit)} either way.`;
   const plain = pEl("p", { class: "plain" }, [
-    pEl("strong", { text: `${verb} ${back.side} at ${back.book} (${amFmt(back.odds)}), ` }),
+    pEl("strong", { text: `${verb} ${back.side} at ${back.book} (${est ? "~" : ""}${amFmt(back.odds)}), ` }),
     document.createTextNode(`then wager `),
     pEl("strong", { text: `${pMoney(hedge.stake)} on ${hedge.side} at ${hedge.book} (${amFmt(hedge.odds)})` }),
-    document.createTextNode(`. You keep about ${pMoney(r.guaranteedProfit)} either way.`),
+    document.createTextNode(tail),
   ]);
 
   const save = pEl("button", { class: "co-prefill", text: "Save to tracker", attrs: { type: "button" } });

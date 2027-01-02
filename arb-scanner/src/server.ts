@@ -479,7 +479,9 @@ async function handlePromoFind(req: http.IncomingMessage, res: http.ServerRespon
       topN?: number;
     };
     const manual = body.manualBackOdds !== undefined && body.manualBackOdds !== null;
-    if (!body.promo || (!body.promoBookKey && !manual)) {
+    // No key, no manual odds, but a named no-feed app → estimate from the market.
+    const estimate = !body.promoBookKey && !manual && !!body.promoBookTitle;
+    if (!body.promo || (!body.promoBookKey && !manual && !estimate)) {
       sendJson(res, 400, { ok: false, error: "Missing promo or promo app." });
       return;
     }
@@ -503,10 +505,11 @@ async function handlePromoFind(req: http.IncomingMessage, res: http.ServerRespon
       promoBookKey: body.promoBookKey ?? "",
       manualBackOdds: manual ? americanToDecimal(Number(body.manualBackOdds)) : undefined,
       promoBookTitle: body.promoBookTitle,
+      estimate,
       topN: body.topN ?? 20,
       stakeIncrement: 0.01,
     });
-    sendJson(res, 200, { ok: true, mode: body.demo ? "demo" : "live", count: results.length, results });
+    sendJson(res, 200, { ok: true, mode: body.demo ? "demo" : "live", estimated: estimate, count: results.length, results });
   } catch (e) {
     sendJson(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) });
   }

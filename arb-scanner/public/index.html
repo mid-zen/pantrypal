@@ -235,12 +235,12 @@
             <select id="pFindBook" title="The app your promo is at"></select>
           </div>
           <div class="field" id="pManualWrap" hidden>
-            <label for="pManualOdds">Your odds at that app</label>
-            <input id="pManualOdds" type="number" step="1" value="150" placeholder="+150 / -120" title="American odds you get on your pick at this app (it has no live feed)" />
+            <label for="pManualOdds">Your odds (optional)</label>
+            <input id="pManualOdds" type="number" step="1" placeholder="blank = estimate" title="American odds you're getting on your pick at this app. Leave blank and we'll estimate from the market." />
           </div>
           <div class="field" id="pManualHedgeWrap" hidden>
             <label for="pManualHedge">Hedge odds (optional)</label>
-            <input id="pManualHedge" type="number" step="1" placeholder="+150 / -120" title="American odds on the OTHER side at the app you'll hedge with. Fill this for one exact answer; leave blank to scan for the best hedge." />
+            <input id="pManualHedge" type="number" step="1" placeholder="+150 / -120" title="American odds on the OTHER side at the app you'll hedge with. Fill this (with your odds) for one exact answer." />
           </div>
           <div class="field">
             <label for="pFindSport">Sport</label>
@@ -280,10 +280,10 @@
         <div class="promo-actions">
           <button id="pCalc" class="primary" type="button">Calculate</button>
         </div>
-        <p class="meta find-note">Scans the Ontario odds feed for the best hedge. Apps with a live
-        feed (FanDuel, DraftKings, BetMGM, Caesars, …) are found automatically. For <strong>bet365,
-        Bet99, Sports Interaction &amp; Betinia</strong> (no live feed), pick the app and type the odds
-        you're getting there — it still finds the best hedge and does the promo math.</p>
+        <p class="meta find-note">Apps with a live feed (FanDuel, DraftKings, BetMGM, Caesars, …) are
+        found automatically. For <strong>bet365, Bet99, Sports Interaction &amp; Betinia</strong> (no live
+        feed), just pick the app and hit Calculate — we <strong>estimate</strong> the best plays from the
+        market and show a profit range. Know the exact odds? Type them in "Your odds" for a precise answer.</p>
       </div>
 
       <div id="pFindResults" class="promo-find-results"></div>

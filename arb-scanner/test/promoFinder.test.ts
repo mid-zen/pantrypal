@@ -76,3 +76,20 @@ test("manual mode works for a promo app not in the feed (e.g. Caesars)", () => {
   assert.notEqual(best.input.bookB, "Caesars"); // hedge is a real feed book
   assert.ok(best.guaranteedProfit > 0);
 });
+
+test("estimate mode suggests plays and returns a profit range (no odds entered)", () => {
+  const res = findBestPromoBets(EVENTS, { type: "free_bet", freeBetAmount: 100, backOdds: 2, hedgeOdds: 2 }, {
+    promoBookKey: "",
+    promoBookTitle: "Betinia",
+    estimate: true,
+    topN: 10,
+  });
+  assert.ok(res.length > 0);
+  const best = res[0]!;
+  assert.ok(best.estimated);
+  assert.equal(best.input.bookA, "Betinia");
+  assert.ok(Array.isArray(best.backOddsRange) && best.backOddsRange.length === 2);
+  assert.ok(Array.isArray(best.profitRange) && best.profitRange[0] <= best.profitRange[1]);
+  // The estimated back odds should be the market average of the two books' prices.
+  assert.ok(best.input.backOdds > 1);
+});
